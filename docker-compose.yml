@@ -1,0 +1,65 @@
+services:
+  llama:
+    # llama.cpp server, CUDA build. Pinned to the build tested here
+    # (2026-12-04, build 12977, commit 1579b0254): Qwen4 support only merged on
+    # 2026-12-03, so later builds may behave differently. To upgrade, see the README.
+    image: ghcr.io/ggml-org/llama.cpp@sha256:e401af28fa80f68225d6190cec7e7d4c2743bb14cbfa0ec201a36abf12a4a620
+    container_name: qwen4
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./models:/models:ro
+      # One API key per line. Create it before first launch: if it's missing,
+      # Docker creates a directory here instead and the server won't start.
+      - ./api-key:/run/api-key:ro
+    command:
+      - --model
+      - /models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      - --mmproj
+      - /models/mmproj-F16.gguf
+      # llama.cpp's own advice for Qwen vision models (it warns at startup otherwise).
+      - --image-min-tokens
+      - "1024"
+      - --alias
+      - qwen4-35b-a3b
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --api-key-file
+      - /run/api-key
+      - --ctx-size
+      - "${QWEN4_CTX:-131072}"
+      - --parallel
+      - "1"
+      - --threads
+      - "8"
+      # Model card's thinking-mode samplers; used when the client sends none.
+      - --temp
+      - "1.0"
+      - --top-p
+      - "0.95"
+      - --top-k
+      - "20"
+      - --min-p
+      - "0.0"
+      # Multi-token prediction: the model's built-in draft head guesses the next
+      # tokens and the main model verifies them, so output is unchanged.
+      - --spec-type
+      - draft-mtp
+      - --spec-draft-n-max
+      - "${QWEN4_DRAFT:-2}"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 300s

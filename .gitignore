@@ -1,0 +1,8 @@
+# Model files (about 35 GB; re-download from unsloth/Qwen4-35B-A3B-GGUF)
+models/
+
+# API key: a secret, generated per install (see README)
+api-key
+
+# Local Compose overrides (QWEN4_CTX, QWEN4_DRAFT)
+.env
