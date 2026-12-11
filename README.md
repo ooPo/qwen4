@@ -3,8 +3,8 @@
 OpenAI-compatible API at `http://192.168.1.10:8080/v1`, model id `qwen4-35b-a3b`.
 The API key is the single line in `api-key`.
 
-Set up on 2026-12-04, upgraded and re-measured on 2026-12-11 (RTX 4060 Ti 16 GB,
-5700X, 64 GB RAM).
+Set up on 2026-12-04, upgraded and re-measured on 2026-12-11 on the system in
+[Test system and results](#test-system-and-results).
 
 ## First-time setup
 
@@ -14,7 +14,7 @@ Set up on 2026-12-04, upgraded and re-measured on 2026-12-11 (RTX 4060 Ti 16 GB,
 # API key (create it before first launch)
 (umask 077; python3 -c 'import secrets; print("sk-qwen4-" + secrets.token_urlsafe(32))' > api-key)
 
-# Model files, about 35 GB
+# Model files, about 59 GB
 mkdir -p models && cd models
 B=https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main
 curl -fL -C - -O $B/mmproj-F16.gguf
@@ -49,6 +49,51 @@ can't be loaded together.
 | Context | 131072 tokens, one slot, q8_0 KV cache |
 | Prompt cache | 16 GiB in RAM for conversations not in the slot: returning to one skips re-reading it (21k tokens: 0.1 s instead of 19 s) |
 | Placement | Chosen by llama.cpp at load: fills the GPU (about 15 GB), remaining experts are copied into RAM |
+
+## Test system and results
+
+Measured on 2026-12-11. Other hardware will give different numbers: here the
+limits are the 16 GB of VRAM and the DDR4 bandwidth for the experts that don't
+fit on the GPU.
+
+| | |
+|---|---|
+| CPU | AMD Ryzen 7 5700X, 8 cores / 16 threads (the server uses 8) |
+| RAM | 64 GB DDR4 |
+| GPU | NVIDIA GeForce RTX 4060 Ti 16 GB, PCIe 4.0 x8, driver 620.70.06 (CUDA 13.5) |
+| Motherboard | MSI B550M PRO-VDH WIFI |
+| Storage | WD_BLACK SN850X 2 TB NVMe (models and n-gram table) |
+| Software | Debian 13 (kernel 6.12.116), Docker 29.9.3, Compose v5.7.1, llama.cpp build 13186 |
+
+### What the 2026-12-11 changes gained
+
+"Before" is the 2026-12-04 settings (f16 KV cache, MTP depth 2, 512-token
+batch, IQ4_NL n-gram table) on the same build, measured with `bench.py`.
+
+| | Before | Now |
+|---|---|---|
+| Prompt processing | 433 T/s | 1090 T/s (2.5x) |
+| Cold 21k-token prompt | about 48 s | about 19 s |
+| Returning to an earlier conversation | often a full re-read: the 8 GiB cache held few conversations | 0.1 s from the 16 GiB prompt cache |
+| Rewriting a file | 69 T/s (MTP alone; the test was added later) | 84-92 T/s |
+| Writing new text | 44.6 T/s | about 46 T/s |
+| Prediction drift (KL divergence, see below) | 0.028 | 0.013 |
+
+### Resource use
+
+| | |
+|---|---|
+| VRAM | 15.1 of 16 GB |
+| RAM, server | about 17 GiB: 14.6 GiB of weights that don't fit on the GPU, 2.4 GiB other |
+| RAM, prompt cache | grows to at most 16 GiB |
+| RAM, at most | about 33 of 64 GiB |
+| N-gram table | read from the NVMe as needed: 1.6 of 20 GB in the page cache after a day of testing |
+| Disk | 55 GiB in `models/` |
+| Idle | GPU 12 W, CPU about 0% |
+
+`free` also shows a large "buff/cache": that's mostly the model files cached
+by the OS, released whenever something else needs the memory. The server's
+own use is the RssAnon and RssShmem lines of `/proc/<pid>/status`.
 
 ## Measured speed
 
