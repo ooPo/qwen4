@@ -44,11 +44,11 @@ can't be loaded together.
 |---|---|
 | Server | llama.cpp build 13186 (image pinned by digest in `docker-compose.yml`) |
 | Model | Unsloth `UD-Q4_K_XL`: 23 GiB weights, official MTP head (2026-12-07 update) |
-| N-gram table | Unsloth's Q8_0 table (20 GiB, loaded with `--ple`) instead of the quant's own IQ4_NL one (10.7 GiB, still needed as the second split file); kept in RAM |
+| N-gram table | Unsloth's Q8_0 table (20 GiB, loaded with `--ple`) instead of the quant's own IQ4_NL one (10.7 GiB, still needed as the second split file). Read from disk as rows are needed; the OS caches the ones in use (about 1.6 GB after a day's testing) |
 | Vision | `mmproj-F16.gguf` (images and video) |
 | Context | 131072 tokens, one slot, q8_0 KV cache |
 | Prompt cache | 16 GiB in RAM for conversations not in the slot: returning to one skips re-reading it (21k tokens: 0.1 s instead of 19 s) |
-| Placement | Chosen by llama.cpp at load: fills the GPU (about 15 GB), remaining experts and the embedding table are copied into RAM |
+| Placement | Chosen by llama.cpp at load: fills the GPU (about 15 GB), remaining experts are copied into RAM |
 
 ## Measured speed
 
@@ -110,8 +110,9 @@ exactly 0, so every difference below is real.
 
 The Q8_0 table halves the drift for no speed cost: without drafting both
 tables decode at 41 T/s, and with drafting over 20 prompts and 4 seeds they
-average 46.1 and 46.5 T/s (± 5). It needs about 10 GB more RAM, which is why
-the prompt cache is 16 GiB and not more.
+average 46.1 and 46.5 T/s (± 5). It doesn't cost RAM either: llama.cpp reads
+table rows from disk as needed, so only the rows in use sit in the OS page
+cache. It costs 22 GB of disk.
 
 ## opencode
 
@@ -182,9 +183,10 @@ the `low` variant.
   Download both parts from `unsloth/Qwen4-35B-A3B-GGUF` into `models/` and change
   `--model`.
 - **N-gram table:** `QWEN4_PLE=Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf`
-  goes back to the quant's own IQ4_NL table (10 GB less RAM).
+  goes back to the quant's own IQ4_NL table.
 - **Prompt cache size:** `QWEN4_CACHE_RAM=<MiB>`. The server itself uses about
-  18 GiB of RAM; leave room if you add the Q8_0 n-gram table (about 10 GiB more).
+  17 GiB of RAM before the cache fills, so at 16 GiB the total stays under
+  about 33 GiB of the 64.
 - **Not yet:** Unsloth also publishes DFlash2 drafter files (`MTP/dflash-*`), but
   llama.cpp's Qwen4 support for them is still an open PR (#33695) as of
   2026-12-11. `upgrade-check.py` reports when it merges.
