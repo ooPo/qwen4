@@ -3,7 +3,8 @@
 OpenAI-compatible API at `http://192.168.1.10:8080/v1`, model id `qwen4-35b-a3b`.
 The API key is the single line in `api-key`.
 
-Set up and measured on 2026-12-04 (RTX 4060 Ti 16 GB, 5700X, 64 GB RAM).
+Set up on 2026-12-04, upgraded and re-measured on 2026-12-11 (RTX 4060 Ti 16 GB,
+5700X, 64 GB RAM).
 
 ## First-time setup
 
@@ -21,6 +22,10 @@ curl -fL -C - -O $B/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
 curl -fL -C - -O $B/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
 ```
 
+The first file should hash to `df7f699db92f…` (`sha256sum`). A copy downloaded
+before 2026-12-07 has the old MTP head (`c70ce391c1a6…`); Unsloth's
+`MTP/graft_mtp.py` patches it in place (about 0.6 GB downloaded, sha256-checked).
+
 ## Running
 
 ```bash
@@ -36,25 +41,36 @@ can't be loaded together.
 
 | | |
 |---|---|
-| Server | llama.cpp build 12977 (image pinned by digest in `docker-compose.yml`) |
-| Model | Unsloth `UD-Q4_K_XL`: 23 GiB weights + 10.7 GiB n-gram embedding table |
+| Server | llama.cpp build 13186 (image pinned by digest in `docker-compose.yml`) |
+| Model | Unsloth `UD-Q4_K_XL`: 23 GiB weights + 10.7 GiB n-gram embedding table, official MTP head (2026-12-07 update) |
 | Vision | `mmproj-F16.gguf` (images and video) |
-| Context | 131072 tokens, one slot |
-| Placement | Chosen by llama.cpp at load: fills the GPU, remaining experts and the embedding table stay in RAM |
+| Context | 131072 tokens, one slot, q8_0 KV cache |
+| Placement | Chosen by llama.cpp at load: fills the GPU (about 15 GB), remaining experts and the embedding table are copied into RAM |
 
 ## Measured speed
 
-| Setup | Generation | Prompt processing |
-|---|---|---|
-| 64k context, no MTP | 42 T/s | about 500 T/s |
-| 64k context, MTP depth 2 | 47-52 T/s | about 500 T/s |
-| **128k context, MTP depth 2 (current)** | **44-50 T/s** | **about 460 T/s** |
-| 128k context, MTP depth 3 | 37-42 T/s | about 460 T/s |
+`python3 bench.py LABEL` with the server running: median of 6 short generations
+(low effort, up to 768 tokens), then a cold 21k-token prompt and the generation
+after it. It is seeded, so rerunning the same setup gives the same numbers.
+
+| Setup (build 13186, 128k context) | Generation | After 21k prompt | Prompt processing | Draft acceptance |
+|---|---|---|---|---|
+| f16 KV, MTP depth 2 | 44.6 T/s | 46.5 T/s | 433 T/s | 57% |
+| f16 KV, MTP depth 3 | 44.2 T/s | 43.5 T/s | 433 T/s | 49% |
+| q8_0 KV, MTP depth 2 | 50.8 T/s | 42.5 T/s | 467 T/s | 62% |
+| q8_0 KV, MTP depth 3 | 52.5 T/s | 50.4 T/s | 467 T/s | 58% |
+| **q8_0 KV, MTP depth 3, `--load-mode none` (current)** | **52.5 T/s** | **50.7 T/s** | **498 T/s** | **58%** |
+
+Generation ranges from about 44 to 58 T/s depending on the prompt. For
+comparison, the 2026-12-04 setup (build 12977, old MTP head, f16 KV, depth 2)
+measured 44-50 T/s and about 460 T/s with an earlier, informal method.
 
 MTP (multi-token prediction) uses the draft head built into the model file; the
-main model verifies each draft, so it changes speed, not output.
+main model verifies each draft, so it changes speed, not output. The q8_0 KV
+cache does change the numerics slightly (it is quantized), at half the memory
+of f16.
 
-A cold 23k-token prompt takes about 50 seconds. Later requests in the same
+A cold 21k-token prompt takes about 42 seconds. Later requests in the same
 conversation reuse the prompt cache.
 
 ## opencode
@@ -88,19 +104,22 @@ In `~/.config/opencode/opencode.json` on the client, under `provider`:
 Copy the line from `api-key` into `~/.config/opencode/qwen4-key` on the client
 and `chmod 600` it.
 
-This block follows the TabbyAPI one in `../tabbyapi-stack/OPENCODE.md`. The
+This block follows the TabbyAPI one in `../tabbyapi-stack/OPENCODE.md`.
 Tested with opencode 1.19.3 on this host: a file read through a tool call, and
 the `low` variant.
 
 - **Reasoning effort:** the model accepts `xhigh`, `high`, `low` and `off`, and
   defaults to `high`. `medium` is rejected with an error.
-- **Turning thinking off:** send `enable_thinking: false`. Sending
-  `reasoning_effort: "off"` fails on this server with a "conflicting thinking
-  settings" error.
+- **Turning thinking off:** send `enable_thinking: false` in
+  `chat_template_kwargs`, or the top-level OpenAI field `reasoning_effort: "off"`.
+  Putting `reasoning_effort: "off"` inside `chat_template_kwargs` fails with a
+  "conflicting thinking settings" error (still true on build 13186).
 - **Earlier thinking is kept in the conversation** by default on the server, as
   the model card recommends for agent work.
 - **Sampling:** the server applies the model card's thinking-mode values
-  (temperature 1.0, top_p 0.95, top_k 20) when the client sends none.
+  (temperature 1.0, top_p 0.95, top_k 20) when the client sends none. With
+  thinking off, the model card recommends temperature 0.7, top_p 0.8 and
+  presence_penalty 1.5 instead; the client has to send those.
 - **If you change the context size,** change `limit.context` to match, or
   opencode will compact too late.
 
@@ -109,13 +128,19 @@ the `low` variant.
 - **Context size:** `QWEN4_CTX=65536 docker compose up -d`, or edit the default
   in `docker-compose.yml`. The model supports up to 1M natively; more context
   leaves less VRAM for weights.
-- **MTP depth:** `QWEN4_DRAFT=<n>`; 2 was fastest here.
+- **MTP depth:** `QWEN4_DRAFT=<n>`; 3 is fastest with the updated MTP head and
+  q8_0 KV cache (2 was fastest with the old head).
+- **KV cache type:** `QWEN4_KV=f16` to compare against the q8_0 default.
 - **Smaller quant:** `UD-Q3_K_XL` (18 GiB) puts more of the model on the GPU.
   Download both parts from `unsloth/Qwen4-35B-A3B-GGUF` into `models/` and change
   `--model`.
-- **Upgrading llama.cpp:** Qwen4 support merged on 2026-12-03, so fixes are
-  likely. Replace the image digest with `ghcr.io/ggml-org/llama.cpp:server-cuda`,
-  `docker compose pull`, re-run a tool-call test, then pin the new digest.
+- **Upgrading llama.cpp:** Qwen4 support merged on 2026-12-03 and is still
+  changing quickly. Replace the image digest with
+  `ghcr.io/ggml-org/llama.cpp:server-cuda`, `docker compose pull`, re-run a
+  tool-call test and `bench.py`, then pin the new digest.
+- **Not yet:** Unsloth also publishes DFlash2 drafter files (`MTP/dflash-*`), but
+  llama.cpp's Qwen4 support for them is still an open PR (#33695) as of
+  2026-12-11.
 
 ## Security
 
