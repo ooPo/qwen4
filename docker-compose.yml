@@ -3,7 +3,8 @@ services:
     # llama.cpp server, CUDA build. Pinned to the build tested here
     # (2026-12-11, build 13186, commit d3178706c). Qwen4 support is new and
     # changing quickly, so later builds may behave differently. To upgrade, see the README.
-    image: ghcr.io/ggml-org/llama.cpp@sha256:70e728349485052fab2736f1b0c168834557e599a118f7b549d4ad5427d8c3a1
+    # QWEN4_IMAGE overrides it (upgrade-check.py --test uses this).
+    image: ${QWEN4_IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:70e728349485052fab2736f1b0c168834557e599a118f7b549d4ad5427d8c3a1}
     container_name: qwen4
     restart: unless-stopped
     ports:
@@ -46,6 +47,11 @@ services:
       - "${QWEN4_UBATCH:-2048}"
       - --parallel
       - "1"
+      # Prompt cache in RAM for conversations not in the slot (default 8 GiB).
+      # Qwen4 conversations are large (recurrent-state checkpoints), so a bigger
+      # cache means fewer full re-reads when switching opencode sessions.
+      - --cache-ram
+      - "${QWEN4_CACHE_RAM:-16384}"
       - --threads
       - "8"
       # Copy the CPU-side weights into RAM instead of memory-mapping them:

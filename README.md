@@ -22,8 +22,8 @@ curl -fL -C - -O $B/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
 curl -fL -C - -O $B/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
 ```
 
-The first file should hash to `df7f699db92f…` (`sha256sum`). A copy downloaded
-before 2026-12-07 has the old MTP head (`c70ce391c1a6…`); Unsloth's
+Check them with `cd models && sha256sum -c ../models.sha256`. A first file
+downloaded before 2026-12-07 has the old MTP head (`c70ce391c1a6…`); Unsloth's
 `MTP/graft_mtp.py` patches it in place (about 0.6 GB downloaded, sha256-checked).
 
 ## Running
@@ -45,6 +45,7 @@ can't be loaded together.
 | Model | Unsloth `UD-Q4_K_XL`: 23 GiB weights + 10.7 GiB n-gram embedding table, official MTP head (2026-12-07 update) |
 | Vision | `mmproj-F16.gguf` (images and video) |
 | Context | 131072 tokens, one slot, q8_0 KV cache |
+| Prompt cache | 16 GiB in RAM for conversations not in the slot: returning to one skips re-reading it (21k tokens: 0.1 s instead of 19 s) |
 | Placement | Chosen by llama.cpp at load: fills the GPU (about 15 GB), remaining experts and the embedding table are copied into RAM |
 
 ## Measured speed
@@ -156,13 +157,30 @@ the `low` variant.
 - **Smaller quant:** `UD-Q3_K_XL` (18 GiB) puts more of the model on the GPU.
   Download both parts from `unsloth/Qwen4-35B-A3B-GGUF` into `models/` and change
   `--model`.
-- **Upgrading llama.cpp:** Qwen4 support merged on 2026-12-03 and is still
-  changing quickly. Replace the image digest with
-  `ghcr.io/ggml-org/llama.cpp:server-cuda`, `docker compose pull`, re-run a
-  tool-call test and `bench.py`, then pin the new digest.
+- **Prompt cache size:** `QWEN4_CACHE_RAM=<MiB>`. The server itself uses about
+  18 GiB of RAM; leave room if you add the Q8_0 n-gram table (about 10 GiB more).
 - **Not yet:** Unsloth also publishes DFlash2 drafter files (`MTP/dflash-*`), but
   llama.cpp's Qwen4 support for them is still an open PR (#33695) as of
-  2026-12-11.
+  2026-12-11. `upgrade-check.py` reports when it merges.
+
+## Upgrading
+
+Qwen4 support in llama.cpp merged on 2026-12-03 and is still changing quickly.
+
+```bash
+python3 upgrade-check.py          # report: newer image? model files changed? watched PRs merged?
+python3 upgrade-check.py --test   # pull the newest image, run functest.py and bench.py on it,
+                                  # then go back to the pinned image (interrupts clients)
+python3 upgrade-check.py --pin    # pin the newest image in docker-compose.yml and restart
+```
+
+After pinning, update the Server row and the speed table here, and commit.
+The check never downloads model files: if they changed upstream, read
+Unsloth's commit history first (an MTP-only change can be grafted), then
+update `models.sha256`.
+
+`python3 functest.py` tests the running server on its own: tool calls,
+reasoning effort, turning thinking off, and image input.
 
 ## Security
 
