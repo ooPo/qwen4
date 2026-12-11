@@ -140,6 +140,29 @@ of f16.
 
 Later requests in the same conversation reuse the prompt cache.
 
+## Long context: 128k vs 256k (2026-12-11)
+
+`python3 depthtest.py TOKENS` builds a cold prompt of Python source with three
+facts hidden at 10%, 50% and 90% depth, then asks for all three.
+
+| Context, prompt | Prompt processing | Generation at depth | Facts found |
+|---|---|---|---|
+| 128k context, 120k prompt | 1050 T/s (1.9 min) | 46.6 T/s | 3/3 |
+| 256k context, 120k prompt | 950 T/s (2.1 min) | 40.8 T/s | 3/3 |
+| 256k context, 240k prompt | 896 T/s (4.5 min) | 35.8 T/s | 3/3 |
+
+Thanks to sparse attention (each token attends to at most 2048 selected
+tokens), depth costs little: at 128k context, a 120k-token prompt generates as
+fast as a short one. Going to a 256k context costs on every request, because
+the larger KV cache leaves less VRAM for weights: 7% of raw decoding speed
+(38.6 vs 41.5 T/s with drafting off) and about 12% of prompt processing (962
+vs 1090 T/s on `bench.py`). With drafting on, a single-seed `bench.py` run
+showed 40 vs 46 T/s, partly because the generated text changed. RAM peaked at
+23 GiB with a 24 GiB prompt cache.
+
+To run at 256k: `QWEN4_CTX=262144 QWEN4_CACHE_RAM=24576`, and set
+`limit.context` to 262144 in opencode.
+
 ## N-gram table quality
 
 `llama perplexity` on 46k tokens of Python, C, JavaScript and English prose,
