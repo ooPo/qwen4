@@ -35,8 +35,15 @@ docker compose logs -f        # watch
 docker compose down           # stop and free the GPU
 ```
 
-It uses about 15 GB of the 16 GB VRAM, so stop the TabbyAPI stack first: the two
-can't be loaded together.
+It uses about 15.5 GB of the 16 GB VRAM while loaded, so stop the TabbyAPI stack
+first: the two can't be loaded together.
+
+After 30 minutes without requests it sleeps: the model and its caches are
+unloaded, freeing the VRAM and RAM for other work. The next request reloads it
+(about 10 s while the model files are still in the OS file cache, longer if
+other work has pushed them out); the prompt cache is lost, so that first turn
+re-reads its context. `GET /props` reports `is_sleeping`; `/health` stays 200
+while asleep, so Docker keeps reporting it healthy.
 
 ## What's loaded
 
@@ -47,6 +54,7 @@ can't be loaded together.
 | N-gram table | Unsloth's Q8_0 table (20 GiB, loaded with `--ple`) instead of the quant's own IQ4_NL one (10.7 GiB, still needed as the second split file). Read from disk as rows are needed; the OS caches the ones in use (about 1.6 GB after a day's testing) |
 | Vision | `mmproj-F16.gguf` (images and video) |
 | Context | 131072 tokens, one slot, q8_0 KV cache |
+| Idle | Sleeps after 30 minutes without requests (`--sleep-idle-seconds 1800`) |
 | Prompt cache | 16 GiB in RAM for conversations not in the slot: returning to one skips re-reading it (21k tokens: 0.1 s instead of 19 s) |
 | Placement | Chosen by llama.cpp at load: fills the GPU (leaving 512 MiB free), remaining experts are copied into RAM |
 
@@ -89,7 +97,8 @@ batch, IQ4_NL n-gram table) on the same build, measured with `bench.py`.
 | RAM, at most | about 33 of 64 GiB |
 | N-gram table | read from the NVMe as needed: 1.6 of 20 GB in the page cache after a day of testing |
 | Disk | 55 GiB in `models/` |
-| Idle | GPU 12 W, CPU about 0% |
+| Idle, loaded | GPU 12 W, CPU package about 20 W |
+| Asleep | VRAM 0.15 GB, server RAM 0.5 GiB; power the same as idle, loaded |
 
 `free` also shows a large "buff/cache": that's mostly the model files cached
 by the OS, released whenever something else needs the memory. The server's
@@ -257,6 +266,8 @@ the `low` variant.
   `--model`.
 - **N-gram table:** `QWEN4_PLE=Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf`
   goes back to the quant's own IQ4_NL table.
+- **Sleep on idle:** `QWEN4_SLEEP=<seconds>`, or `-1` to keep the model loaded
+  all the time.
 - **VRAM margin:** `QWEN4_FIT_TARGET=1024` goes back to llama.cpp's default if
   anything ever runs out of GPU memory (about 2% slower).
 - **Prompt cache size:** `QWEN4_CACHE_RAM=<MiB>`. The server itself uses about

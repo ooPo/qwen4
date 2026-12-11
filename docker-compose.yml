@@ -52,6 +52,10 @@ services:
       - "${QWEN4_UBATCH:-2048}"
       - --parallel
       - "1"
+      # Unload the model and its caches after this many idle seconds, freeing the
+      # VRAM and RAM for other work; the next request reloads it. -1 disables.
+      - --sleep-idle-seconds
+      - "${QWEN4_SLEEP:-1800}"
       # VRAM llama.cpp leaves free when it places the weights (MiB). 512 instead
       # of the default 1024: this GPU drives no display, the extra weights on the
       # GPU give about 2%, and the peak in testing (120k prompt, 1920x1080 image
