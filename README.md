@@ -59,7 +59,7 @@ fit on the GPU.
 | | |
 |---|---|
 | CPU | AMD Ryzen 7 5700X, 8 cores / 16 threads (the server uses 8) |
-| RAM | 64 GB DDR4 |
+| RAM | 64 GB DDR4-3000, 4 modules, dual channel (about 48 GB/s peak) |
 | GPU | NVIDIA GeForce RTX 4060 Ti 16 GB, PCIe 4.0 x8, driver 620.70.06 (CUDA 13.5) |
 | Motherboard | MSI B550M PRO-VDH WIFI |
 | Storage | WD_BLACK SN850X 2 TB NVMe (models and n-gram table) |
