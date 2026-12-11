@@ -114,7 +114,10 @@ In `~/.config/opencode/opencode.json` on the client, under `provider`:
       "variants": {
         "xhigh": { "chat_template_kwargs": { "reasoning_effort": "xhigh" } },
         "low": { "chat_template_kwargs": { "reasoning_effort": "low" } },
-        "off": { "chat_template_kwargs": { "enable_thinking": false } }
+        "off": {
+          "chat_template_kwargs": { "enable_thinking": false },
+          "temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5
+        }
       }
     }
   }
@@ -139,7 +142,8 @@ the `low` variant.
 - **Sampling:** the server applies the model card's thinking-mode values
   (temperature 1.0, top_p 0.95, top_k 20) when the client sends none. With
   thinking off, the model card recommends temperature 0.7, top_p 0.8 and
-  presence_penalty 1.5 instead; the client has to send those.
+  presence_penalty 1.5 instead, which the `off` variant above sends (checked
+  with opencode 1.19.3: variant fields go into the request body as they are).
 - **If you change the context size,** change `limit.context` to match, or
   opencode will compact too late.
 
