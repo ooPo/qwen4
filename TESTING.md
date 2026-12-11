@@ -137,6 +137,24 @@ cache), on 46k tokens of code and prose:
 | IQ4_NL table, q8_0 KV (before) | 0.027 | 96.4% | +0.24% ± 0.22% |
 | **Q8_0 table, q8_0 KV (chosen)** | **0.013** | **97.3%** | **+0.01% ± 0.15%** |
 
+By kind of text (per-chunk results grouped by where each part of the test text
+falls; 7-16 chunks each, so the ratios are rough):
+
+| Text | IQ4_NL table, f16 KV | Q8_0 table, q8_0 KV | Same top token (the same two) |
+|---|---|---|---|
+| Python | 0.042 | 0.017 | 95.6% / 97.2% |
+| C | 0.022 | 0.011 | 97.0% / 97.7% |
+| JavaScript | 0.019 | 0.011 | 97.9% / 98.3% |
+| English prose | 0.018 | 0.013 | 95.0% / 95.5% |
+
+The compressed table hurt Python about twice as much as the other kinds of
+text, while the q8_0 KV cache's effect is fairly even. The Python was from its
+standard library, which the model has likely seen often in training; a table
+of learned phrase knowledge plausibly matters most for familiar text. Either
+way, the Q8_0 table helps code more than the overall average suggests. The
+table itself is general-purpose: it was trained with the model on its whole
+pretraining data, and Unsloth's versions differ only in precision.
+
 The Q8_0 table halves the drift at no cost in speed: without drafting both
 tables decode at 41 T/s, and with drafting, over 20 prompts and 4 seeds, they
 average 46.1 and 46.5 T/s (± 5). It costs no RAM either: llama.cpp reads table
