@@ -6,3 +6,6 @@ api-key
 
 # Local Compose overrides (QWEN4_CTX, QWEN4_DRAFT)
 .env
+
+# Python bytecode caches
+__pycache__/
