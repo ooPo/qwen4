@@ -37,6 +37,13 @@ services:
       - "${QWEN4_KV:-q8_0}"
       - --cache-type-v
       - "${QWEN4_KV:-q8_0}"
+      # Prompt batch sizes (tokens). At 2048 the experts kept in RAM are computed
+      # on the GPU during prompt processing: 2.2x faster prompts for about 8%
+      # slower generation. --batch-size must be at least --ubatch-size.
+      - --batch-size
+      - "${QWEN4_BATCH:-2048}"
+      - --ubatch-size
+      - "${QWEN4_UBATCH:-2048}"
       - --parallel
       - "1"
       - --threads
@@ -54,12 +61,20 @@ services:
       - "20"
       - --min-p
       - "0.0"
-      # Multi-token prediction: the model's built-in draft head guesses the next
-      # tokens and the main model verifies them, so output is unchanged.
+      # Speculative decoding; the main model verifies every draft, so output is
+      # unchanged. MTP: the model's built-in draft head guesses the next tokens.
+      # ngram-mod: drafts text that repeats earlier context (file rewrites and
+      # edits). Short n-gram drafts (4-16 tokens) win here; the default 48-64
+      # are slower than MTP alone, because a rejected long draft is expensive
+      # with experts in RAM.
       - --spec-type
-      - draft-mtp
+      - "${QWEN4_SPEC:-draft-mtp,ngram-mod}"
       - --spec-draft-n-max
       - "${QWEN4_DRAFT:-3}"
+      - --spec-ngram-mod-n-min
+      - "4"
+      - --spec-ngram-mod-n-max
+      - "16"
     deploy:
       resources:
         reservations:

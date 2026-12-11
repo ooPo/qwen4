@@ -50,28 +50,47 @@ can't be loaded together.
 ## Measured speed
 
 `python3 bench.py LABEL` with the server running: median of 6 short generations
-(low effort, up to 768 tokens), then a cold 21k-token prompt and the generation
-after it. It is seeded, so rerunning the same setup gives the same numbers.
+(low effort, up to 768 tokens), a copy-heavy edit (return a 1000-token file
+with one function renamed, like an agent rewriting a file), then a cold
+21k-token prompt and the generation after it. It is seeded, so the same setup
+produces the same text and draft acceptance; speeds vary by a few percent
+between runs.
 
-| Setup (build 13186, 128k context) | Generation | After 21k prompt | Prompt processing | Draft acceptance |
+Build 13186, 128k context, q8_0 KV cache, MTP depth 3, `--load-mode none`:
+
+| Prompt batch, drafting | Generation | File edit | After 21k prompt | Prompt processing |
 |---|---|---|---|---|
-| f16 KV, MTP depth 2 | 44.6 T/s | 46.5 T/s | 433 T/s | 57% |
-| f16 KV, MTP depth 3 | 44.2 T/s | 43.5 T/s | 433 T/s | 49% |
-| q8_0 KV, MTP depth 2 | 50.8 T/s | 42.5 T/s | 467 T/s | 62% |
-| q8_0 KV, MTP depth 3 | 52.5 T/s | 50.4 T/s | 467 T/s | 58% |
-| **q8_0 KV, MTP depth 3, `--load-mode none` (current)** | **52.5 T/s** | **50.7 T/s** | **498 T/s** | **58%** |
+| 512, MTP | 52 T/s | 69 T/s | 49 T/s | 499 T/s |
+| 2048, MTP | 48 T/s | 69 T/s | 44 T/s | 1090 T/s |
+| 4096, MTP | 47 T/s | 65 T/s | 44 T/s | 1400 T/s |
+| 2048, MTP + n-gram (default 48-64 tokens) | 45 T/s | 58 T/s | 45 T/s | 1092 T/s |
+| 2048, MTP + n-gram 2-8 | 46 T/s | 82 T/s | 42 T/s | 1094 T/s |
+| **2048, MTP + n-gram 4-16 (current)** | **46 T/s** | **84-92 T/s** | **43-44 T/s** | **1090 T/s** |
 
-Generation ranges from about 44 to 58 T/s depending on the prompt. For
-comparison, the 2026-12-04 setup (build 12977, old MTP head, f16 KV, depth 2)
-measured 44-50 T/s and about 460 T/s with an earlier, informal method.
+The current setup trades about 12% of fresh-text generation speed for 2.2x
+faster prompts (a cold 21k-token prompt in about 19 seconds instead of 42) and
+about 30% faster file rewrites, which suits agent coding: each turn re-reads a
+long context and much of the output copies existing code.
+
+Earlier comparisons on the same build, 512 batch, MTP only:
+
+| KV cache, MTP depth | Generation | After 21k prompt | Prompt processing | Draft acceptance |
+|---|---|---|---|---|
+| f16, 2 | 44.6 T/s | 46.5 T/s | 433 T/s | 57% |
+| f16, 3 | 44.2 T/s | 43.5 T/s | 433 T/s | 49% |
+| q8_0, 2 | 50.8 T/s | 42.5 T/s | 467 T/s | 62% |
+| q8_0, 3 | 52.5 T/s | 50.4 T/s | 467 T/s | 58% |
+| q8_0, 3, `--load-mode none` | 52.5 T/s | 50.7 T/s | 498 T/s | 58% |
+
+The 2026-12-04 setup (build 12977, old MTP head, f16 KV, depth 2) measured
+44-50 T/s and about 460 T/s with an earlier, informal method.
 
 MTP (multi-token prediction) uses the draft head built into the model file; the
 main model verifies each draft, so it changes speed, not output. The q8_0 KV
 cache does change the numerics slightly (it is quantized), at half the memory
 of f16.
 
-A cold 21k-token prompt takes about 42 seconds. Later requests in the same
-conversation reuse the prompt cache.
+Later requests in the same conversation reuse the prompt cache.
 
 ## opencode
 
@@ -131,6 +150,9 @@ the `low` variant.
 - **MTP depth:** `QWEN4_DRAFT=<n>`; 3 is fastest with the updated MTP head and
   q8_0 KV cache (2 was fastest with the old head).
 - **KV cache type:** `QWEN4_KV=f16` to compare against the q8_0 default.
+- **Prompt batch:** `QWEN4_UBATCH=512` for the fastest generation with slow
+  prompts, or `QWEN4_UBATCH=4096 QWEN4_BATCH=4096` for faster prompts still.
+- **Drafting:** `QWEN4_SPEC=draft-mtp` turns n-gram drafting off.
 - **Smaller quant:** `UD-Q3_K_XL` (18 GiB) puts more of the model on the GPU.
   Download both parts from `unsloth/Qwen4-35B-A3B-GGUF` into `models/` and change
   `--model`.

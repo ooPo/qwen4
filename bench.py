@@ -1,5 +1,6 @@
-"""Benchmark the running server: generation speed, MTP draft acceptance, and a cold
-~21k-token prompt. Seeded, so a rerun of the same setup gives the same numbers.
+"""Benchmark the running server: generation speed, draft acceptance, a copy-heavy
+edit (like an agent rewriting a file), and a cold ~21k-token prompt. Seeded, so the same setup produces the same text and draft acceptance;
+speeds still vary by a few percent between runs.
 usage: python3 bench.py LABEL"""
 import glob, json, os, statistics, sys, urllib.request
 
@@ -41,6 +42,14 @@ for p in GEN_PROMPTS:
         gen.append(t["predicted_per_second"])
         if t.get("draft_n"): acc.append(t["draft_n_accepted"] / t["draft_n"])
 
+# Copy-heavy edit: return a whole file with one function renamed.
+code = open(os.path.join(os.path.dirname(os.__file__), "bisect.py")).read()
+t = chat([{"role": "user", "content": "Return this complete file with bisect_right renamed to bisect_upper "
+           "everywhere. Output only the code.\n\n" + code}], 3000,
+         chat_template_kwargs={"reasoning_effort": "low"})["timings"]
+edit = {"edit_tokens": t["predicted_n"], "edit_tps": round(t["predicted_per_second"], 1),
+        "edit_acceptance": round(t["draft_n_accepted"] / t["draft_n"], 3) if t.get("draft_n") else None}
+
 t = chat([{"role": "user", "content": long_prompt}], 384,
          chat_template_kwargs={"reasoning_effort": "low"})["timings"]
 print(json.dumps({
@@ -49,5 +58,5 @@ print(json.dumps({
     "gen_tps_max": round(max(gen), 1),
     "draft_acceptance": round(statistics.mean(acc), 3) if acc else None,
     "long_prompt_tokens": t["prompt_n"], "pp_tps": round(t["prompt_per_second"], 1),
-    "gen_tps_after_long_prompt": round(t["predicted_per_second"], 1),
+    "gen_tps_after_long_prompt": round(t["predicted_per_second"], 1), **edit,
 }))
