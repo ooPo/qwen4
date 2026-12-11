@@ -48,7 +48,7 @@ can't be loaded together.
 | Vision | `mmproj-F16.gguf` (images and video) |
 | Context | 131072 tokens, one slot, q8_0 KV cache |
 | Prompt cache | 16 GiB in RAM for conversations not in the slot: returning to one skips re-reading it (21k tokens: 0.1 s instead of 19 s) |
-| Placement | Chosen by llama.cpp at load: fills the GPU (about 15 GB), remaining experts are copied into RAM |
+| Placement | Chosen by llama.cpp at load: fills the GPU (leaving 512 MiB free), remaining experts are copied into RAM |
 
 ## Test system and results
 
@@ -83,7 +83,7 @@ batch, IQ4_NL n-gram table) on the same build, measured with `bench.py`.
 
 | | |
 |---|---|
-| VRAM | 15.1 of 16 GB |
+| VRAM | 15.5 of 16 GB after loading, up to 15.8 under load (`--fit-target 512`) |
 | RAM, server | about 17 GiB: 14.6 GiB of weights that don't fit on the GPU, 2.4 GiB other |
 | RAM, prompt cache | grows to at most 16 GiB |
 | RAM, at most | about 33 of 64 GiB |
@@ -199,7 +199,7 @@ In `~/.config/opencode/opencode.json` on the client, under `provider`:
       "name": "Qwen4 35B-A3B Q4 (128k)",
       "attachment": true,
       "modalities": { "input": ["text", "image"], "output": ["text"] },
-      "limit": { "context": 131072, "output": 32000 },
+      "limit": { "context": 131072, "output": 16000 },
       "variants": {
         "xhigh": { "chat_template_kwargs": { "reasoning_effort": "xhigh" } },
         "low": { "chat_template_kwargs": { "reasoning_effort": "low" } },
@@ -233,6 +233,11 @@ the `low` variant.
   thinking off, the model card recommends temperature 0.7, top_p 0.8 and
   presence_penalty 1.5 instead, which the `off` variant above sends (checked
   with opencode 1.19.3: variant fields go into the request body as they are).
+- **Compaction:** opencode compacts when the conversation reaches
+  `limit.context` minus `limit.output`. With an output limit of 32000 that was
+  about 99k of the 128k (all 5 compactions in the TabbyAPI history happened
+  there); at 16000 it is about 115k. Qwen4's replies, thinking included, are
+  usually a few thousand tokens.
 - **If you change the context size,** change `limit.context` to match, or
   opencode will compact too late.
 
@@ -252,6 +257,8 @@ the `low` variant.
   `--model`.
 - **N-gram table:** `QWEN4_PLE=Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf`
   goes back to the quant's own IQ4_NL table.
+- **VRAM margin:** `QWEN4_FIT_TARGET=1024` goes back to llama.cpp's default if
+  anything ever runs out of GPU memory (about 2% slower).
 - **Prompt cache size:** `QWEN4_CACHE_RAM=<MiB>`. The server itself uses about
   17 GiB of RAM before the cache fills, so at 16 GiB the total stays under
   about 33 GiB of the 64.

@@ -52,6 +52,12 @@ services:
       - "${QWEN4_UBATCH:-2048}"
       - --parallel
       - "1"
+      # VRAM llama.cpp leaves free when it places the weights (MiB). 512 instead
+      # of the default 1024: this GPU drives no display, the extra weights on the
+      # GPU give about 2%, and the peak in testing (120k prompt, 1920x1080 image
+      # after a long conversation) was 15.8 of 16.4 GB.
+      - --fit-target
+      - "${QWEN4_FIT_TARGET:-512}"
       # Prompt cache in RAM for conversations not in the slot (default 8 GiB).
       # Qwen4 conversations are large (recurrent-state checkpoints), so a bigger
       # cache means fewer full re-reads when switching opencode sessions.
