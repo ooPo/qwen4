@@ -118,7 +118,7 @@ def test_image(image):
             print(run("docker", "compose", "logs", "--tail", "30", check=False).stdout)
             return False
         ft = subprocess.run([sys.executable, "-I", os.path.join(HERE, "functest.py")], cwd=HERE)
-        print("\n  bench.py (compare with the README's table):")
+        print("\n  bench.py (compare with the results in TESTING.md):")
         subprocess.run([sys.executable, "-I", os.path.join(HERE, "bench.py"), "new-build"], cwd=HERE)
         ok = ft.returncode == 0
     finally:
@@ -142,7 +142,7 @@ def pin(image):
     print(f"  docker-compose.yml now pins build {build}; restarting ...")
     run("docker", "compose", "up", "-d", "--force-recreate")
     print("  server healthy" if wait_healthy() else "  server did NOT come up: check docker compose logs")
-    print("  update the README (Server row, speed table if bench.py changed) and commit")
+    print("  update the server build in README.md and the results in TESTING.md, then commit")
 
 
 def check_models():
