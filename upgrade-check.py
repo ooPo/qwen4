@@ -21,6 +21,7 @@ HF_FILES = {  # local name -> path in the Hugging Face repo
     "Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
     "Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf": "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf",
     "mmproj-F16.gguf": "mmproj-F16.gguf",
+    "Qwen4-35B-A3B-engram-Q8_0.gguf_file": "engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file",
 }
 # Open llama.cpp PRs worth knowing about when they merge.
 WATCH_PRS = {33695: "DFlash2 drafter for Qwen4-35B-A3B (Unsloth's MTP/dflash-* files)"}

@@ -20,6 +20,7 @@ B=https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main
 curl -fL -C - -O $B/mmproj-F16.gguf
 curl -fL -C - -O $B/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
 curl -fL -C - -O $B/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf
+curl -fL -C - -O $B/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file   # 22 GB, see below
 ```
 
 Check them with `cd models && sha256sum -c ../models.sha256`. A first file
@@ -42,7 +43,8 @@ can't be loaded together.
 | | |
 |---|---|
 | Server | llama.cpp build 13186 (image pinned by digest in `docker-compose.yml`) |
-| Model | Unsloth `UD-Q4_K_XL`: 23 GiB weights + 10.7 GiB n-gram embedding table, official MTP head (2026-12-07 update) |
+| Model | Unsloth `UD-Q4_K_XL`: 23 GiB weights, official MTP head (2026-12-07 update) |
+| N-gram table | Unsloth's Q8_0 table (20 GiB, loaded with `--ple`) instead of the quant's own IQ4_NL one (10.7 GiB, still needed as the second split file); kept in RAM |
 | Vision | `mmproj-F16.gguf` (images and video) |
 | Context | 131072 tokens, one slot, q8_0 KV cache |
 | Prompt cache | 16 GiB in RAM for conversations not in the slot: returning to one skips re-reading it (21k tokens: 0.1 s instead of 19 s) |
@@ -92,6 +94,24 @@ cache does change the numerics slightly (it is quantized), at half the memory
 of f16.
 
 Later requests in the same conversation reuse the prompt cache.
+
+## N-gram table quality
+
+`llama perplexity` on 46k tokens of Python, C, JavaScript and English prose,
+with the KL divergence of each setup's predictions from the Q8_0 table with an
+f16 KV cache (the most precise setup that fits). Rerunning the reference gives
+exactly 0, so every difference below is real.
+
+| Setup | Mean KL divergence | Same top token | Perplexity |
+|---|---|---|---|
+| IQ4_NL table, f16 KV | 0.028 | 96.4% | +0.32% ± 0.22% |
+| Q8_0 table, q8_0 KV (current) | 0.013 | 97.3% | +0.01% ± 0.15% |
+| IQ4_NL table, q8_0 KV (before) | 0.027 | 96.4% | +0.24% ± 0.22% |
+
+The Q8_0 table halves the drift for no speed cost: without drafting both
+tables decode at 41 T/s, and with drafting over 20 prompts and 4 seeds they
+average 46.1 and 46.5 T/s (± 5). It needs about 10 GB more RAM, which is why
+the prompt cache is 16 GiB and not more.
 
 ## opencode
 
@@ -161,6 +181,8 @@ the `low` variant.
 - **Smaller quant:** `UD-Q3_K_XL` (18 GiB) puts more of the model on the GPU.
   Download both parts from `unsloth/Qwen4-35B-A3B-GGUF` into `models/` and change
   `--model`.
+- **N-gram table:** `QWEN4_PLE=Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf`
+  goes back to the quant's own IQ4_NL table (10 GB less RAM).
 - **Prompt cache size:** `QWEN4_CACHE_RAM=<MiB>`. The server itself uses about
   18 GiB of RAM; leave room if you add the Q8_0 n-gram table (about 10 GiB more).
 - **Not yet:** Unsloth also publishes DFlash2 drafter files (`MTP/dflash-*`), but

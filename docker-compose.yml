@@ -17,6 +17,11 @@ services:
     command:
       - --model
       - /models/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      # N-gram embedding table (engram), kept in RAM. Q8_0 from Unsloth's engram/
+      # folder: half the prediction drift of the quant's own IQ4_NL table (see
+      # README). QWEN4_PLE=Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf for that one.
+      - --ple
+      - /models/${QWEN4_PLE:-Qwen4-35B-A3B-engram-Q8_0.gguf_file}
       - --mmproj
       - /models/mmproj-F16.gguf
       # llama.cpp's own advice for Qwen vision models (it warns at startup otherwise).
